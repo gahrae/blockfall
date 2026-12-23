@@ -43,16 +43,41 @@ export function merge(board: Board, piece: Piece): void {
   });
 }
 
+// Which rows are completely full? Returns their row numbers, top to bottom.
+export function findFullRows(board: Board): number[] {
+  const rows: number[] = [];
+  board.forEach((row, y) => {
+    if (row.every((cell) => cell !== null)) rows.push(y);
+  });
+  return rows;
+}
+
+// Remove the given rows and add the same number of empty rows at the top
+export function removeRows(board: Board, rows: number[]): void {
+  // Remove from the bottom up, so the row numbers still to remove stay correct
+  for (const y of [...rows].sort((a, b) => b - a)) {
+    board.splice(y, 1);
+  }
+  for (let i = 0; i < rows.length; i++) {
+    board.unshift(emptyRow());
+  }
+}
+
 // Remove every full row. Returns how many rows were cleared.
 export function clearLines(board: Board): number {
-  let cleared = 0;
-  for (let y = ROWS - 1; y >= 0; y--) {
-    if (board[y].every((cell) => cell !== null)) {
-      board.splice(y, 1); // remove the full row...
-      board.unshift(emptyRow()); // ...and add a fresh empty row at the top
-      cleared++;
-      y++; // everything above moved down one, so check this row index again
-    }
-  }
-  return cleared;
+  const rows = findFullRows(board);
+  removeRows(board, rows);
+  return rows.length;
+}
+
+// The colour of garbage blocks
+const GARBAGE_COLOR = '#5b5675';
+
+// Push every row up by one and add a grey "garbage" row with one random gap
+// at the bottom. Returns true if that pushed blocks off the top of the board.
+export function addGarbageRow(board: Board): boolean {
+  const top = board.shift()!;
+  const gap = Math.floor(Math.random() * COLS);
+  board.push(Array.from({ length: COLS }, (_, x) => (x === gap ? null : GARBAGE_COLOR)));
+  return top.some((cell) => cell !== null);
 }

@@ -36,6 +36,10 @@ body {
   box-shadow: 0 0 40px rgba(255, 95, 162, 0.15);
 }
 
+#board {
+  touch-action: none; /* swipes on the board control the game, not the page */
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;

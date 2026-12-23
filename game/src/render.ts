@@ -130,6 +130,13 @@ export function drawPreview(
   ctx.globalAlpha = 1;
 }
 
+// Paint whole rows white (used for the line-clear flash)
+export function drawFlash(ctx: CanvasRenderingContext2D, rows: number[]): void {
+  ctx.fillStyle = '#ffffff';
+  for (const y of rows) {
+    ctx.fillRect(0, y * BLOCK_SIZE, COLS * BLOCK_SIZE, BLOCK_SIZE);
+  }
+}
 // Darken the board and show a message on top of it
 export function drawOverlay(
   ctx: CanvasRenderingContext2D,
@@ -153,8 +160,13 @@ export function drawOverlay(
 // Draw one complete frame of the game
 export function draw(ctx: CanvasRenderingContext2D, game: Game): void {
   drawBoard(ctx, game.board);
-  drawGhost(ctx, game.getGhost());
-  drawPiece(ctx, game.piece);
+  if (game.clearing) {
+    // The landed piece is already part of the board, so only draw the flash
+    drawFlash(ctx, game.clearing.rows);
+  } else {
+    drawGhost(ctx, game.getGhost());
+    drawPiece(ctx, game.piece);
+  }
 
   if (game.over) {
     drawOverlay(ctx, 'GAME OVER', 'Press Enter to play again');
