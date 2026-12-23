@@ -6,4 +6,34 @@ const canvas = document.querySelector<HTMLCanvasElement>('#board')!;
 const ctx = canvas.getContext('2d')!;
 
 const game = new Game();
-draw(ctx, game);
+
+document.addEventListener('keydown', (event) => {
+  switch (event.code) {
+    case 'ArrowLeft':
+      game.move(-1, 0);
+      break;
+    case 'ArrowRight':
+      game.move(1, 0);
+      break;
+    case 'ArrowDown':
+      game.softDrop();
+      break;
+    default:
+      return; // not one of our keys, so let the browser handle it
+  }
+  event.preventDefault(); // stop the arrow keys from scrolling the page
+});
+
+let lastTime = 0;
+
+function loop(time: number): void {
+  const deltaMs = time - lastTime;
+  lastTime = time;
+
+  game.update(deltaMs);
+  draw(ctx, game);
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
