@@ -5,6 +5,7 @@ import { draw, drawPreview } from './render.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#board')!;
 const ctx = canvas.getContext('2d')!;
 const nextCtx = document.querySelector<HTMLCanvasElement>('#next')!.getContext('2d')!;
+const holdCtx = document.querySelector<HTMLCanvasElement>('#hold')!.getContext('2d')!;
 
 let game = new Game();
 
@@ -59,6 +60,11 @@ document.addEventListener('keydown', (event) => {
     case 'Space':
       game.hardDrop();
       break;
+    case 'KeyC':
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      game.hold();
+      break;
     default:
       return; // not one of our keys, so let the browser handle it
   }
@@ -79,6 +85,7 @@ function loop(time: number): void {
   game.update(deltaMs);
   draw(ctx, game);
   drawPreview(nextCtx, game.next);
+  drawPreview(holdCtx, game.held, !game.canHold);
   updateStats();
 
   requestAnimationFrame(loop);

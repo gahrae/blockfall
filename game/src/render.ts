@@ -88,8 +88,12 @@ export function drawGhost(ctx: CanvasRenderingContext2D, piece: Piece): void {
   ctx.globalAlpha = 1;
 }
 
-// Draw a single piece centred in a small canvas (used for "Next")
-export function drawPreview(ctx: CanvasRenderingContext2D, type: PieceType | null): void {
+// Draw a single piece centred in a small canvas (used for "Next" and "Hold")
+export function drawPreview(
+  ctx: CanvasRenderingContext2D,
+  type: PieceType | null,
+  dimmed = false,
+): void {
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height);
   if (type === null) return;
@@ -117,11 +121,13 @@ export function drawPreview(ctx: CanvasRenderingContext2D, type: PieceType | nul
   const offsetX = (width - pieceWidth) / 2;
   const offsetY = (height - pieceHeight) / 2;
 
+  ctx.globalAlpha = dimmed ? 0.35 : 1;
   for (let i = 0; i < rows.length; i++) {
     const px = offsetX + (cols[i] - minC) * size;
     const py = offsetY + (rows[i] - minR) * size;
     drawCell(ctx, px, py, size, COLORS[type]);
   }
+  ctx.globalAlpha = 1;
 }
 
 // Darken the board and show a message on top of it

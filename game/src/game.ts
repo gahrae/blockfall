@@ -13,6 +13,8 @@ export class Game {
   level = 1;
   over = false;
   paused = false;
+  held: PieceType | null = null;
+  canHold = true;
   private dropCounter = 0; // milliseconds since the last drop
   private bag: PieceType[] = [];
 
@@ -62,6 +64,21 @@ export class Game {
     this.dropCounter = 0;
   }
 
+  // Swap the current piece into the hold slot (once per piece)
+  hold(): void {
+    if (!this.canHold) return;
+
+    const current = this.piece.type;
+    if (this.held === null) {
+      this.spawn(); // nothing held yet, so take the next piece
+    } else {
+      this.piece = createPiece(this.held);
+    }
+    this.held = current;
+    this.canHold = false;
+    this.dropCounter = 0;
+  }
+
   // Where the piece would land if it dropped straight down right now
   getGhost(): Piece {
     let ghost = this.piece;
@@ -99,6 +116,7 @@ export class Game {
     const cleared = clearLines(this.board);
     this.addLines(cleared);
     this.spawn();
+    this.canHold = true; // a new piece may be held again
   }
 
   private addLines(cleared: number): void {
