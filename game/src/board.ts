@@ -69,15 +69,3 @@ export function clearLines(board: Board): number {
   removeRows(board, rows);
   return rows.length;
 }
-
-// The colour of garbage blocks
-const GARBAGE_COLOR = '#5b5675';
-
-// Push every row up by one and add a grey "garbage" row with one random gap
-// at the bottom. Returns true if that pushed blocks off the top of the board.
-export function addGarbageRow(board: Board): boolean {
-  const top = board.shift()!;
-  const gap = Math.floor(Math.random() * COLS);
-  board.push(Array.from({ length: COLS }, (_, x) => (x === gap ? null : GARBAGE_COLOR)));
-  return top.some((cell) => cell !== null);
-}

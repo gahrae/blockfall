@@ -1,12 +1,4 @@
-import {
-  addGarbageRow,
-  collides,
-  createBoard,
-  findFullRows,
-  merge,
-  removeRows,
-  type Board,
-} from './board.ts';
+import { collides, createBoard, findFullRows, merge, removeRows, type Board } from './board.ts';
 import { createBag, createPiece, rotateMatrix, type Piece, type PieceType } from './pieces.ts';
 
 // Points for clearing 1, 2, 3 or 4 lines at once (multiplied by the level)
@@ -19,8 +11,6 @@ const FLASH_MS = 150;
 // moving or rotating can restart that wait (so nobody can stall forever)
 const LOCK_DELAY_MS = 500;
 const MAX_LOCK_RESETS = 15;
-
-const GARBAGE_EVERY_MS = 10000; // a new garbage row every 10 seconds
 
 // Things that happened, for main.ts to react to (for example with sounds)
 export type GameEvent = 'move' | 'rotate' | 'lock' | 'clear' | 'gameover';
@@ -41,7 +31,6 @@ export class Game {
   private dropCounter = 0; // milliseconds since the last drop
   private lockTimer: number | null = null; // ms until the landed piece locks; null while falling
   private lockResets = 0;
-  private garbageCounter = 0; // milliseconds since the last garbage row
   private bag: PieceType[] = [];
 
   constructor() {
@@ -153,14 +142,6 @@ export class Game {
       return;
     }
 
-    // Every few seconds the floor rises
-    this.garbageCounter += deltaMs;
-    if (this.garbageCounter >= GARBAGE_EVERY_MS) {
-      this.garbageCounter = 0;
-      this.riseGarbage();
-      if (this.over) return;
-    }
-
     if (this.lockTimer !== null) {
       if (this.onGround()) {
         // Landed: count down to locking instead of dropping
@@ -175,18 +156,6 @@ export class Game {
     if (this.dropCounter >= this.dropInterval) {
       this.dropCounter = 0;
       this.step();
-    }
-  }
-
-  private riseGarbage(): void {
-    if (addGarbageRow(this.board)) {
-      this.over = true; // the stack was pushed out of the top
-      this.events.push('gameover');
-      return;
-    }
-    // Everything moved up a row: lift the falling piece too if it now overlaps
-    if (collides(this.board, this.piece)) {
-      this.piece = { ...this.piece, y: this.piece.y - 1 };
     }
   }
 
