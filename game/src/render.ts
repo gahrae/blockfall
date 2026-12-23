@@ -71,8 +71,32 @@ export function drawPiece(ctx: CanvasRenderingContext2D, piece: Piece): void {
   });
 }
 
+// Darken the board and show a message on top of it
+export function drawOverlay(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  subtitle: string,
+): void {
+  const { width, height } = ctx.canvas;
+  ctx.fillStyle = 'rgba(10, 8, 22, 0.75)';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 32px system-ui, sans-serif';
+  ctx.fillText(title, width / 2, height / 2 - 10);
+
+  ctx.fillStyle = '#8b87a8';
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.fillText(subtitle, width / 2, height / 2 + 24);
+}
+
 // Draw one complete frame of the game
 export function draw(ctx: CanvasRenderingContext2D, game: Game): void {
   drawBoard(ctx, game.board);
   drawPiece(ctx, game.piece);
+
+  if (game.over) {
+    drawOverlay(ctx, 'GAME OVER', 'Press Enter to play again');
+  }
 }

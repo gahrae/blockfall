@@ -1,5 +1,5 @@
 import { COLS, ROWS } from './constants.ts';
-import type { Piece } from './pieces.ts';
+import { COLORS, type Piece } from './pieces.ts';
 
 // A cell is either empty (null) or holds the colour of the block that landed there
 export type Cell = string | null;
@@ -29,4 +29,30 @@ export function collides(board: Board, piece: Piece): boolean {
     }
   }
   return false;
+}
+
+// Copy a landed piece's blocks into the board so they stay there
+export function merge(board: Board, piece: Piece): void {
+  piece.shape.forEach((row, r) => {
+    row.forEach((value, c) => {
+      const y = piece.y + r;
+      if (value && y >= 0) {
+        board[y][piece.x + c] = COLORS[piece.type];
+      }
+    });
+  });
+}
+
+// Remove every full row. Returns how many rows were cleared.
+export function clearLines(board: Board): number {
+  let cleared = 0;
+  for (let y = ROWS - 1; y >= 0; y--) {
+    if (board[y].every((cell) => cell !== null)) {
+      board.splice(y, 1); // remove the full row...
+      board.unshift(emptyRow()); // ...and add a fresh empty row at the top
+      cleared++;
+      y++; // everything above moved down one, so check this row index again
+    }
+  }
+  return cleared;
 }

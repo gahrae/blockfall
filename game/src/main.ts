@@ -5,9 +5,14 @@ import { draw } from './render.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#board')!;
 const ctx = canvas.getContext('2d')!;
 
-const game = new Game();
+let game = new Game();
 
 document.addEventListener('keydown', (event) => {
+  if (game.over) {
+    if (event.code === 'Enter') game = new Game(); // start a fresh game
+    return;
+  }
+
   switch (event.code) {
     case 'ArrowLeft':
       game.move(-1, 0);
