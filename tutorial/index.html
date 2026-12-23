@@ -4224,7 +4224,7 @@ requestAnimationFrame(loop);</code></pre></div></div></details>
   <div class="quiz-wrap"><h4>🧠 Concept check</h4><div class="quiz" data-answer="0"><p class="q">Why is <code>held</code> typed as <code>PieceType | null</code> rather than just <code>PieceType</code>?</p><div class="opts"><button type="button">At the start of a game nothing is held, and null says so explicitly</button><button type="button">To save memory</button><button type="button">Because of the canvas API</button></div><p class="why" hidden>✔ TypeScript then makes you handle the "nothing held" case (the if in hold(), and the early return in drawPreview), so it can't be forgotten.</p></div></div>
 </section>
 <section class="phase" id="p9">
-  <div class="phase-head"><div class="phase-badge">9</div><div><h2>Make it yours: challenges</h2><p>The tutorial stops holding your hand here. Each challenge has a goal and hints, and you design the code. That is where most of the learning happens.</p></div></div>
+  <div class="phase-head"><div class="phase-badge">9</div><div><h2>Make it yours: challenges</h2><p>The tutorial stops holding your hand here. Each challenge has a goal and hints, and you design the code. That is where most of the learning happens. When you're done (or stuck), compare with the sample solution. Each one starts from the Phase 8 code and is independent of the others, so if you've already done other challenges, fit it in alongside them.</p></div></div>
   <div class="chips"><span class="chip lbl">You'll learn:</span><span class="chip">Your own design decisions</span></div>
   <div class="phase-progress" data-phase="p9"><div class="bar"><div></div></div></div>
   <article class="task challenge" id="p9t1">
@@ -4235,7 +4235,97 @@ requestAnimationFrame(loop);</code></pre></div></div></details>
   <p class="goal">When rows are cleared, flash them white for ~150ms before they disappear.</p>
   <details class="hint"><summary>💡 Hint: try it yourself first</summary><div class="body"><p>Split clearing into two steps: <em>find</em> full rows, then <em>remove</em> them. Add a state like <code>clearing: { rows: number[], timeLeft: number } | null</code> to Game. While it's set, <code>update()</code> counts down instead of dropping, and <code>draw()</code> paints those rows white.</p></div></details>
   <details class="steps"><summary>🧭 More ideas</summary><div class="body"><ul><li>Bonus: fade the rows out by lowering <code>globalAlpha</code> as <code>timeLeft</code> falls.</li><li>Bonus: shake the board on a 4-line clear (CSS <code>transform</code> on the canvas).</li></ul></div></details>
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">Split line clearing into <em>find</em> and <em>remove</em>, and keep the found rows in a <code>clearing</code> state while they flash.</p><ol>
+        <li>In <code>board.ts</code>, replace <code>clearLines()</code> with these three functions. <code>clearLines()</code> still works, now built from the two new ones:<div class="code"><div class="code-head"><span class="code-label">game/src/board.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// Which rows are completely full? Returns their row numbers, top to bottom.
+export function findFullRows(board: Board): number[] {
+  const rows: number[] = [];
+  board.forEach((row, y) =&gt; {
+    if (row.every((cell) =&gt; cell !== null)) rows.push(y);
+  });
+  return rows;
+}
+
+// Remove the given rows and add the same number of empty rows at the top
+export function removeRows(board: Board, rows: number[]): void {
+  // Remove from the bottom up, so the row numbers still to remove stay correct
+  for (const y of [...rows].sort((a, b) =&gt; b - a)) {
+    board.splice(y, 1);
+  }
+  for (let i = 0; i &lt; rows.length; i++) {
+    board.unshift(emptyRow());
+  }
+}
+
+// Remove every full row. Returns how many rows were cleared.
+export function clearLines(board: Board): number {
+  const rows = findFullRows(board);
+  removeRows(board, rows);
+  return rows.length;
+}</code></pre></div></li>
+        <li>In <code>game.ts</code>, update the board import:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (top)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { collides, createBoard, findFullRows, merge, removeRows, type Board } from './board.ts';</code></pre></div></li>
+        <li>Add a constant below <code>LINE_POINTS</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// How long full rows flash before they disappear
+const FLASH_MS = 150;</code></pre></div></li>
+        <li>Add a field below <code>canHold</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (fields)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  clearing: { rows: number[]; timeLeft: number } | null = null; // rows flashing before removal</code></pre></div></li>
+        <li>Replace <code>lock()</code>, so it starts the flash instead of clearing straight away:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  private lock(): void {
+    merge(this.board, this.piece);
+    const rows = findFullRows(this.board);
+    if (rows.length &gt; 0) {
+      // Flash the full rows first. update() removes them when time is up.
+      this.clearing = { rows, timeLeft: FLASH_MS };
+    } else {
+      this.spawn();
+    }
+    this.canHold = true; // a new piece may be held again
+  }</code></pre></div></li>
+        <li>Replace <code>update()</code>, so it counts the flash down and then removes the rows:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Called every frame with the number of milliseconds since the last frame
+  update(deltaMs: number): void {
+    if (this.over || this.paused) return;
+
+    // While rows are flashing, count down instead of dropping
+    if (this.clearing) {
+      this.clearing.timeLeft -= deltaMs;
+      if (this.clearing.timeLeft &lt;= 0) {
+        removeRows(this.board, this.clearing.rows);
+        this.addLines(this.clearing.rows.length);
+        this.clearing = null;
+        this.spawn();
+      }
+      return;
+    }
+
+    this.dropCounter += deltaMs;
+    if (this.dropCounter &gt;= this.dropInterval) {
+      this.dropCounter = 0;
+      this.step();
+    }
+  }</code></pre></div></li>
+        <li>In <code>main.ts</code>, ignore the keys while rows are flashing. Replace the paused check:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts (keydown handler)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  if (game.paused || game.clearing) return; // ignore everything else while paused or flashing</code></pre></div></li>
+        <li>In <code>render.ts</code>, add <code>drawFlash()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/render.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// Paint whole rows white (used for the line-clear flash)
+export function drawFlash(ctx: CanvasRenderingContext2D, rows: number[]): void {
+  ctx.fillStyle = '#ffffff';
+  for (const y of rows) {
+    ctx.fillRect(0, y * BLOCK_SIZE, COLS * BLOCK_SIZE, BLOCK_SIZE);
+  }
+}</code></pre></div></li>
+        <li>Replace <code>draw()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/render.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// Draw one complete frame of the game
+export function draw(ctx: CanvasRenderingContext2D, game: Game): void {
+  drawBoard(ctx, game.board);
+  if (game.clearing) {
+    // The landed piece is already part of the board, so only draw the flash
+    drawFlash(ctx, game.clearing.rows);
+  } else {
+    drawGhost(ctx, game.getGhost());
+    drawPiece(ctx, game.piece);
+  }
+
+  if (game.over) {
+    drawOverlay(ctx, 'GAME OVER', 'Press Enter to play again');
+  } else if (game.paused) {
+    drawOverlay(ctx, 'PAUSED', 'Press P to resume');
+  }
+}</code></pre></div></li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Clear a line: the row flashes white for a moment, then disappears and the next piece appears.</p>
 </article>
 <article class="task challenge" id="p9t2">
   <div class="task-head">
@@ -4258,7 +4348,106 @@ export function beep(frequency: number, durationMs: number): void {
   osc.start();
   osc.stop(audio.currentTime + durationMs / 1000);
 }</code></pre></div><p class="note">Design question: should <code>Game</code> call <code>beep()</code> directly, or report <em>events</em> (e.g. a <code>lastEvents</code> list) for <code>main.ts</code> to turn into sounds? The second keeps the game logic free of audio code.</p></div></details>
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note"><code>Game</code> stays free of audio code: it records <em>events</em>, and <code>main.ts</code> turns them into sounds once per frame.</p><ol>
+        <li>Create <code>sound.ts</code>. It extends the starter above with a delay, so one event can play a short tune:<div class="code"><div class="code-head"><span class="code-label">game/src/sound.ts (new file)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import type { GameEvent } from './game.ts';
+
+let audio: AudioContext | null = null;
+
+// Play a short tone: frequency in Hz (higher = higher pitch),
+// starting delayMs from now
+export function beep(frequency: number, durationMs: number, delayMs = 0): void {
+  audio ??= new AudioContext();
+  // Browsers keep audio switched off until the player has pressed a key
+  if (audio.state === 'suspended') void audio.resume();
+
+  const start = audio.currentTime + delayMs / 1000;
+  const end = start + durationMs / 1000;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = 'square';
+  osc.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.08, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, end); // fade out quickly
+  osc.connect(gain).connect(audio.destination);
+  osc.start(start);
+  osc.stop(end);
+}
+
+// Turn a game event into a sound
+export function playSound(event: GameEvent): void {
+  switch (event) {
+    case 'move':
+      beep(220, 30);
+      break;
+    case 'rotate':
+      beep(440, 50);
+      break;
+    case 'lock':
+      beep(110, 80);
+      break;
+    case 'clear':
+      // three rising notes
+      beep(523, 90);
+      beep(659, 90, 80);
+      beep(784, 140, 160);
+      break;
+    case 'gameover':
+      // three falling notes
+      beep(330, 200);
+      beep(247, 200, 200);
+      beep(165, 500, 400);
+      break;
+  }
+}</code></pre></div></li>
+        <li>In <code>game.ts</code>, add the event type above <code>class Game</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// Things that happened, for main.ts to react to (for example with sounds)
+export type GameEvent = 'move' | 'rotate' | 'lock' | 'clear' | 'gameover';</code></pre></div></li>
+        <li>Add a field below <code>canHold</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (fields)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  events: GameEvent[] = []; // what happened since main.ts last looked</code></pre></div></li>
+        <li>Replace <code>move()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Try to move the piece. Returns true if it moved, false if it was blocked.
+  move(dx: number, dy: number): boolean {
+    const moved = { ...this.piece, x: this.piece.x + dx, y: this.piece.y + dy };
+    if (collides(this.board, moved)) return false;
+    this.piece = moved;
+    if (dx !== 0) this.events.push('move'); // sideways only, not every gravity step
+    return true;
+  }</code></pre></div></li>
+        <li>Replace <code>rotate()</code>. The only new line is <code>this.events.push('rotate')</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  rotate(direction: 1 | -1): void {
+    const shape = rotateMatrix(this.piece.shape, direction);
+
+    // "Wall kicks": if the rotated piece doesn't fit where it is,
+    // try nudging it sideways before giving up.
+    const kicks = [0, -1, 1, -2, 2];
+    for (const dx of kicks) {
+      const candidate = { ...this.piece, shape, x: this.piece.x + dx };
+      if (!collides(this.board, candidate)) {
+        this.piece = candidate;
+        this.events.push('rotate');
+        return;
+      }
+    }
+  }</code></pre></div></li>
+        <li>Replace <code>lock()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  private lock(): void {
+    merge(this.board, this.piece);
+    const cleared = clearLines(this.board);
+    this.events.push(cleared &gt; 0 ? 'clear' : 'lock');
+    this.addLines(cleared);
+    this.spawn();
+    this.canHold = true; // a new piece may be held again
+  }</code></pre></div></li>
+        <li>Replace <code>spawn()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  private spawn(): void {
+    this.piece = createPiece(this.next);
+    this.next = this.takeFromBag();
+    // No room for the new piece? The stack has reached the top.
+    if (collides(this.board, this.piece)) {
+      this.over = true;
+      this.events.push('gameover');
+    }
+  }</code></pre></div></li>
+        <li>In <code>main.ts</code>, add an import at the top:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts (top)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { playSound } from './sound.ts';</code></pre></div></li>
+        <li>In <code>loop()</code>, add this right after <code>game.update(deltaMs);</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts (inside loop)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Play a sound for everything that happened since the last frame
+  for (const event of game.events) playSound(event);
+  game.events = [];</code></pre></div></li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Move, rotate, land a piece and clear a line: each one makes a different sound. Game over plays three falling notes.</p>
 </article>
 <article class="task challenge" id="p9t3">
   <div class="task-head">
@@ -4268,7 +4457,63 @@ export function beep(frequency: number, durationMs: number): void {
   <p class="goal">Holding ←/→ relies on your OS key-repeat, which is slow to start and differs between machines. Write your own: move once, wait ~150ms, then repeat every ~40ms.</p>
   <details class="hint"><summary>💡 Hint: try it yourself first</summary><div class="body"><p>Track which keys are held in a <code>Set&lt;string&gt;</code> (add on keydown, remove on keyup, and ignore <code>event.repeat</code>). In the game loop, use timers for the held direction, much like <code>dropCounter</code>.</p></div></details>
   <details class="steps"><summary>🧭 More ideas</summary><div class="body"><ul><li>Bonus: let the player tune both delays in a settings panel.</li></ul></div></details>
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">All of this lives in <code>main.ts</code>: the game already has <code>move()</code>, so key repeat is only about <em>when</em> to call it.</p><ol>
+        <li>In <code>main.ts</code>, add this above the <code>keydown</code> listener:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// Our own key repeat for the left and right arrows (often called DAS,
+// "delayed auto shift"): move once, wait SHIFT_DELAY_MS, then keep
+// moving every SHIFT_REPEAT_MS for as long as the key is held.
+const SHIFT_DELAY_MS = 150;
+const SHIFT_REPEAT_MS = 40;
+const heldArrows = new Set&lt;string&gt;();
+let shiftDir = 0; // -1 = left, 1 = right, 0 = not shifting
+let shiftTimer = 0;
+let shiftRepeating = false;
+
+function startShift(dir: number): void {
+  shiftDir = dir;
+  shiftTimer = 0;
+  shiftRepeating = false;
+  if (dir !== 0) game.move(dir, 0);
+}
+
+// Called every frame, like game.update()
+function updateShift(deltaMs: number): void {
+  if (shiftDir === 0 || game.over || game.paused) return;
+  shiftTimer += deltaMs;
+  const wait = shiftRepeating ? SHIFT_REPEAT_MS : SHIFT_DELAY_MS;
+  if (shiftTimer &gt;= wait) {
+    shiftTimer = 0;
+    shiftRepeating = true;
+    game.move(shiftDir, 0);
+  }
+}</code></pre></div></li>
+        <li>In the <code>switch</code>, replace the <code>ArrowLeft</code> and <code>ArrowRight</code> cases with:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts (inside the switch)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">    case 'ArrowLeft':
+    case 'ArrowRight':
+      // Ignore the operating system's repeats: updateShift() does our own
+      if (!event.repeat) {
+        heldArrows.add(event.code);
+        startShift(event.code === 'ArrowLeft' ? -1 : 1);
+      }
+      break;</code></pre></div></li>
+        <li>Add a <code>keyup</code> listener below the <code>keydown</code> one:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">document.addEventListener('keyup', (event) =&gt; {
+  if (!heldArrows.delete(event.code)) return; // not an arrow we were tracking
+  const releasedDir = event.code === 'ArrowLeft' ? -1 : 1;
+  if (releasedDir !== shiftDir) return; // let go of the other arrow: keep going
+
+  // Still holding the opposite arrow? Shift that way instead.
+  if (heldArrows.has('ArrowLeft')) startShift(-1);
+  else if (heldArrows.has('ArrowRight')) startShift(1);
+  else startShift(0);
+});</code></pre></div></li>
+        <li>Replace the <code>blur</code> listener:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// Pause automatically if you click away from the game
+window.addEventListener('blur', () =&gt; {
+  if (!game.paused) game.togglePause();
+  // We won't hear keyup while the window is in the background, so forget the arrows
+  heldArrows.clear();
+  startShift(0);
+});</code></pre></div></li>
+        <li>In <code>loop()</code>, add this right <strong>before</strong> <code>game.update(deltaMs);</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts (inside loop)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  updateShift(deltaMs);</code></pre></div></li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Hold <kbd>&rarr;</kbd>: the piece moves one column, pauses briefly, then glides quickly to the wall. Tap <kbd>&larr;</kbd> while holding <kbd>&rarr;</kbd> and let go of it: the piece carries on to the right.</p>
 </article>
 <article class="task challenge" id="p9t4">
   <div class="task-head">
@@ -4277,8 +4522,104 @@ export function beep(frequency: number, durationMs: number): void {
   </div>
   <p class="goal">Right now a piece locks the moment gravity can't move it down. Give the player ~500ms to slide or rotate it before it locks.</p>
   <details class="hint"><summary>💡 Hint: try it yourself first</summary><div class="body"><p>When <code>step()</code> is blocked, start a lock timer instead of locking. Successful moves or rotations reset it (limit the resets, maybe 15, so nobody can stall forever). Lock when the timer runs out.</p></div></details>
-  
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">All the changes are in <code>game.ts</code>. Hard drop still locks straight away, because <code>hardDrop()</code> calls <code>lock()</code> itself.</p><ol>
+        <li>Add constants below <code>LINE_POINTS</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// How long a landed piece waits before it locks, and how many times
+// moving or rotating can restart that wait (so nobody can stall forever)
+const LOCK_DELAY_MS = 500;
+const MAX_LOCK_RESETS = 15;</code></pre></div></li>
+        <li>Add fields below <code>dropCounter</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (fields)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  private lockTimer: number | null = null; // ms until the landed piece locks; null while falling
+  private lockResets = 0;</code></pre></div></li>
+        <li>Add two helper methods to the class:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Is the piece resting on the floor or on landed blocks?
+  private onGround(): boolean {
+    return collides(this.board, { ...this.piece, y: this.piece.y + 1 });
+  }
+
+  // Moving or rotating a landed piece gives the player the full delay again
+  private restartLockTimer(): void {
+    if (this.lockTimer !== null &amp;&amp; this.lockResets &lt; MAX_LOCK_RESETS) {
+      this.lockTimer = LOCK_DELAY_MS;
+      this.lockResets++;
+    }
+  }</code></pre></div></li>
+        <li>Replace <code>move()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Try to move the piece. Returns true if it moved, false if it was blocked.
+  move(dx: number, dy: number): boolean {
+    const moved = { ...this.piece, x: this.piece.x + dx, y: this.piece.y + dy };
+    if (collides(this.board, moved)) return false;
+    this.piece = moved;
+    this.restartLockTimer();
+    return true;
+  }</code></pre></div></li>
+        <li>Replace <code>rotate()</code>. The only new line is <code>this.restartLockTimer();</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  rotate(direction: 1 | -1): void {
+    const shape = rotateMatrix(this.piece.shape, direction);
+
+    // "Wall kicks": if the rotated piece doesn't fit where it is,
+    // try nudging it sideways before giving up.
+    const kicks = [0, -1, 1, -2, 2];
+    for (const dx of kicks) {
+      const candidate = { ...this.piece, shape, x: this.piece.x + dx };
+      if (!collides(this.board, candidate)) {
+        this.piece = candidate;
+        this.restartLockTimer();
+        return;
+      }
+    }
+  }</code></pre></div></li>
+        <li>Replace <code>hold()</code>, so a piece swapped in from the hold slot doesn't inherit the old timer:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Swap the current piece into the hold slot (once per piece)
+  hold(): void {
+    if (!this.canHold) return;
+
+    const current = this.piece.type;
+    if (this.held === null) {
+      this.spawn(); // nothing held yet, so take the next piece
+    } else {
+      this.piece = createPiece(this.held);
+      this.lockTimer = null; // the swapped-in piece starts falling afresh
+      this.lockResets = 0;
+    }
+    this.held = current;
+    this.canHold = false;
+    this.dropCounter = 0;
+  }</code></pre></div></li>
+        <li>Replace <code>update()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Called every frame with the number of milliseconds since the last frame
+  update(deltaMs: number): void {
+    if (this.over || this.paused) return;
+
+    if (this.lockTimer !== null) {
+      if (this.onGround()) {
+        // Landed: count down to locking instead of dropping
+        this.lockTimer -= deltaMs;
+        if (this.lockTimer &lt;= 0) this.lock();
+        return;
+      }
+      this.lockTimer = null; // slid off a ledge, so it falls again
+    }
+
+    this.dropCounter += deltaMs;
+    if (this.dropCounter &gt;= this.dropInterval) {
+      this.dropCounter = 0;
+      this.step();
+    }
+  }</code></pre></div></li>
+        <li>Replace <code>step()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Move down one row. If that's blocked, the piece has landed: start the
+  // lock timer, and update() locks it when the time runs out.
+  // Returns true if the piece moved.
+  private step(): boolean {
+    if (this.move(0, 1)) return true;
+    this.lockTimer ??= LOCK_DELAY_MS; // start the timer, unless it's already running
+    return false;
+  }</code></pre></div></li>
+        <li>Replace <code>spawn()</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  private spawn(): void {
+    this.piece = createPiece(this.next);
+    this.next = this.takeFromBag();
+    this.lockTimer = null; // a fresh piece starts falling
+    this.lockResets = 0;
+    // No room for the new piece? The stack has reached the top.
+    if (collides(this.board, this.piece)) {
+      this.over = true;
+    }
+  }</code></pre></div></li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Let a piece land, then quickly slide it under an overhang: it only locks after you stop moving it for half a second. <kbd>Space</kbd> still locks instantly.</p>
 </article>
 <article class="task challenge" id="p9t5">
   <div class="task-head">
@@ -4288,7 +4629,85 @@ export function beep(frequency: number, durationMs: number): void {
   <p class="goal">Make it playable on a phone.</p>
   <details class="hint"><summary>💡 Hint: try it yourself first</summary><div class="body"><p>Option A: on-screen buttons that call the same Game methods. Option B: gestures. Listen for <code>pointerdown</code>/<code>pointerup</code> on the canvas: a tap rotates, a horizontal swipe moves, and a fast downward swipe hard-drops. Add <code>touch-action: none</code> in CSS so the page doesn't scroll.</p></div></details>
   <details class="steps"><summary>🧭 More ideas</summary><div class="body"><ul><li>Use a CSS media query to stack the sidebars under the board on narrow screens.</li></ul></div></details>
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">This uses gestures (option B). Pointer events work for both fingers and the mouse, so you can test it on your computer too.</p><ol>
+        <li>In <code>style.css</code>, add <code>touch-action</code> to the existing <code>#board</code> rule, or add this new rule:<div class="code"><div class="code-head"><span class="code-label">game/src/style.css</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-css">#board {
+  touch-action: none; /* swipes on the board control the game, not the page */
+}</code></pre></div></li>
+        <li>In <code>main.ts</code>, add an import at the top:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts (top)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { COLS } from './constants.ts';</code></pre></div></li>
+        <li>Add the gesture code above <code>let lastTime = 0;</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/main.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// ---------- Touch and mouse gestures on the board ----------
+// Tap to rotate, drag sideways to move, drag down to soft drop,
+// and flick down quickly to hard drop.
+interface Gesture {
+  startY: number;
+  startTime: number;
+  lastX: number; // where the finger was when we last moved the piece
+  lastY: number;
+  moved: boolean;
+}
+let gesture: Gesture | null = null;
+
+// The width of one board cell in screen pixels
+function cellSize(): number {
+  return canvas.getBoundingClientRect().width / COLS;
+}
+
+canvas.addEventListener('pointerdown', (event) =&gt; {
+  canvas.setPointerCapture(event.pointerId); // keep getting events if the finger leaves the board
+  gesture = {
+    startY: event.clientY,
+    startTime: event.timeStamp,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    moved: false,
+  };
+});
+
+canvas.addEventListener('pointermove', (event) =&gt; {
+  if (!gesture || game.over || game.paused) return;
+  const cell = cellSize();
+
+  // One column for every cell-width the finger travels sideways...
+  while (event.clientX - gesture.lastX &gt;= cell) {
+    game.move(1, 0);
+    gesture.lastX += cell;
+    gesture.moved = true;
+  }
+  while (gesture.lastX - event.clientX &gt;= cell) {
+    game.move(-1, 0);
+    gesture.lastX -= cell;
+    gesture.moved = true;
+  }
+  // ...and one row for every cell-height it travels down
+  while (event.clientY - gesture.lastY &gt;= cell) {
+    game.softDrop();
+    gesture.lastY += cell;
+    gesture.moved = true;
+  }
+});
+
+canvas.addEventListener('pointerup', (event) =&gt; {
+  if (!gesture) return;
+  const distance = event.clientY - gesture.startY;
+  const speed = distance / (event.timeStamp - gesture.startTime); // pixels per millisecond
+  const wasTap = !gesture.moved;
+  gesture = null;
+
+  if (game.over) {
+    if (wasTap) game = new Game(); // tap to play again
+  } else if (game.paused) {
+    if (wasTap) game.togglePause(); // tap to resume
+  } else if (wasTap) {
+    game.rotate(1);
+  } else if (distance &gt; cellSize() * 2 &amp;&amp; speed &gt; 1) {
+    game.hardDrop(); // a quick flick down
+  }
+});
+
+canvas.addEventListener('pointercancel', () =&gt; {
+  gesture = null;
+});</code></pre></div></li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Run <code>npm run dev -- --host</code> and open the "Network" address it prints on your phone (same Wi-Fi), or use your browser's device toolbar: tap to rotate, drag to move, flick down to drop.</p>
 </article>
 <article class="task challenge" id="p9t6">
   <div class="task-head">
@@ -4309,7 +4728,124 @@ describe('clearLines', () =&gt; {
     expect(board[19].every((cell) =&gt; cell === null)).toBe(true);
   });
 });</code></pre></div></div></details>
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">These tests replace the starter above and cover all three functions.</p><ol>
+        <li>Install Vitest:<div class="code"><div class="code-head"><span class="code-label">terminal (in game/)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-bash">npm install -D vitest</code></pre></div></li>
+        <li>Add a <code>test</code> script to <code>package.json</code>:<div class="code"><div class="code-head"><span class="code-label">game/package.json</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-text">  "scripts": {
+    "dev": "vite",
+    "build": "tsc &amp;&amp; vite build",
+    "preview": "vite preview",
+    "test": "vitest"
+  },</code></pre></div></li>
+        <li>Create <code>board.test.ts</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/board.test.ts (new file)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { describe, expect, it } from 'vitest';
+import { clearLines, collides, createBoard } from './board.ts';
+import { COLS, ROWS } from './constants.ts';
+import { createPiece } from './pieces.ts';
+
+describe('collides', () =&gt; {
+  // A new T piece sits in columns 3-5, with its flat side on row 1
+  it('is false for a new piece on an empty board', () =&gt; {
+    expect(collides(createBoard(), createPiece('T'))).toBe(false);
+  });
+
+  it('is true past the left wall', () =&gt; {
+    const piece = { ...createPiece('T'), x: -1 };
+    expect(collides(createBoard(), piece)).toBe(true);
+  });
+
+  it('is true past the right wall', () =&gt; {
+    const piece = { ...createPiece('T'), x: COLS - 2 };
+    expect(collides(createBoard(), piece)).toBe(true);
+  });
+
+  it('is true below the floor', () =&gt; {
+    const piece = { ...createPiece('T'), y: ROWS - 1 };
+    expect(collides(createBoard(), piece)).toBe(true);
+  });
+
+  it('is true when it overlaps a landed block', () =&gt; {
+    const board = createBoard();
+    board[1][4] = '#fff';
+    expect(collides(board, createPiece('T'))).toBe(true);
+  });
+
+  it('ignores the empty cells of the shape', () =&gt; {
+    const board = createBoard();
+    board[0][3] = '#fff'; // the top-left corner of the T's grid is empty
+    expect(collides(board, createPiece('T'))).toBe(false);
+  });
+});
+
+describe('clearLines', () =&gt; {
+  it('clears two full rows at once', () =&gt; {
+    const board = createBoard();
+    board[19].fill('#fff');
+    board[18].fill('#fff');
+    expect(clearLines(board)).toBe(2);
+    expect(board[19].every((cell) =&gt; cell === null)).toBe(true);
+  });
+
+  it('moves the rows above down', () =&gt; {
+    const board = createBoard();
+    board[19].fill('#fff');
+    board[18][0] = '#abc';
+    expect(clearLines(board)).toBe(1);
+    expect(board[19][0]).toBe('#abc');
+    expect(board.length).toBe(ROWS);
+  });
+
+  it('leaves a row with a gap alone', () =&gt; {
+    const board = createBoard();
+    board[19].fill('#fff');
+    board[19][3] = null;
+    expect(clearLines(board)).toBe(0);
+    expect(board[19][0]).toBe('#fff');
+  });
+});</code></pre></div></li>
+        <li>Create <code>pieces.test.ts</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/pieces.test.ts (new file)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { describe, expect, it } from 'vitest';
+import { rotateMatrix } from './pieces.ts';
+
+const T = [
+  [0, 1, 0],
+  [1, 1, 1],
+  [0, 0, 0],
+];
+
+describe('rotateMatrix', () =&gt; {
+  it('turns a T clockwise', () =&gt; {
+    expect(rotateMatrix(T, 1)).toEqual([
+      [0, 1, 0],
+      [0, 1, 1],
+      [0, 1, 0],
+    ]);
+  });
+
+  it('turns a T counter-clockwise', () =&gt; {
+    expect(rotateMatrix(T, -1)).toEqual([
+      [0, 1, 0],
+      [1, 1, 0],
+      [0, 1, 0],
+    ]);
+  });
+
+  it('undoes a clockwise turn with a counter-clockwise one', () =&gt; {
+    expect(rotateMatrix(rotateMatrix(T, 1), -1)).toEqual(T);
+  });
+
+  it('gets back to the start after four turns', () =&gt; {
+    let shape = T;
+    for (let i = 0; i &lt; 4; i++) shape = rotateMatrix(shape, 1);
+    expect(shape).toEqual(T);
+  });
+
+  it('does not change the matrix it was given', () =&gt; {
+    const copy = T.map((row) =&gt; [...row]);
+    rotateMatrix(T, 1);
+    expect(T).toEqual(copy);
+  });
+});</code></pre></div></li>
+        <li>Run the tests. <code>npm test</code> keeps watching and re-runs them when you save; <code>npx vitest run</code> runs them once:<div class="code"><div class="code-head"><span class="code-label">terminal (in game/)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-bash">npm test</code></pre></div></li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> All 14 tests pass. Break one on purpose (change <code>b - a</code> or a <code>+ 1</code> somewhere) and watch it fail.</p>
 </article>
 <article class="task challenge" id="p9t7">
   <div class="task-head">
@@ -4319,7 +4855,65 @@ describe('clearLines', () =&gt; {
   <p class="goal">Put your game online and share it.</p>
   <details class="hint"><summary>💡 Hint: try it yourself first</summary><div class="body"><p><code>npm run build</code> type-checks and writes a static site to <code>game/dist/</code>. Any static host can serve it (GitHub Pages, Netlify, Cloudflare Pages). For GitHub Pages under a sub-path, set <code>base: '/your-repo-name/'</code> in a <code>vite.config.ts</code>.</p></div></details>
   <details class="steps"><summary>🧭 More ideas</summary><div class="body"><ul><li>Give it your own name, colors and favicon. Make it look like <em>your</em> game.</li></ul></div></details>
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">This publishes to GitHub Pages and rebuilds the site every time you push.</p><ol>
+        <li>Set a relative <code>base</code> in <code>vite.config.ts</code>, so the built files load from any address:<div class="code"><div class="code-head"><span class="code-label">game/vite.config.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { defineConfig } from 'vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  // Relative paths, so the built game works from any folder or sub-path,
+  // e.g. https://your-name.github.io/tetris/
+  base: './',
+  devtools: {
+    // Remove this `apply` property to enable devtools for build as well
+    apply: 'serve',
+  },
+})</code></pre></div></li>
+        <li>Build it and try the built version locally. If it works here, it will work online:<div class="code"><div class="code-head"><span class="code-label">terminal (in game/)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-bash">npm run build
+npm run preview</code></pre></div></li>
+        <li>Create a repository on GitHub and push your project to it (<code>git remote add origin …</code>, then <code>git push -u origin main</code>). Then add this workflow at the <strong>root</strong> of the repository, not inside <code>game/</code>:<div class="code"><div class="code-head"><span class="code-label">.github/workflows/deploy.yml (new file)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-bash"># Build the game and publish it to GitHub Pages on every push to main
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # also allow running it by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: game # the game lives in a subfolder of the repo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: game/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4</code></pre></div></li>
+        <li>On GitHub, open <strong>Settings &rarr; Pages</strong> and set <strong>Source</strong> to <strong>GitHub Actions</strong>. Commit and push the workflow. When the run on the <strong>Actions</strong> tab finishes, its summary shows your game's address.</li>
+      </ol></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Your game loads at <code>https://&lt;your-name&gt;.github.io/&lt;repo-name&gt;/</code>, favicon included. No GitHub? Drag the <code>game/dist</code> folder onto <code>app.netlify.com/drop</code> instead.</p>
 </article>
 <article class="task challenge" id="p9t8">
   <div class="task-head">
@@ -4328,8 +4922,53 @@ describe('clearLines', () =&gt; {
   </div>
   <p class="goal">Invent a mechanic nobody asked for.</p>
   <details class="hint"><summary>💡 Hint: try it yourself first</summary><div class="body"><p>Ideas: a "bomb" block that clears a 3×3 area, a 2-player split-screen mode (two <code>Game</code> instances!), garbage rows rising from the bottom on a timer, a zen mode with no game over, or pieces made of 5 blocks. Your class-based design makes most of these surprisingly small changes.</p></div></details>
-  
-  
+  <details class="steps solution"><summary>🔑 Show a solution</summary><div class="body"><p class="note">There's no single answer here, so this is one example twist: <strong>rising garbage</strong>. Every 10 seconds a grey row with one gap pushes up from the bottom, so you have to keep clearing to survive.</p><ol>
+        <li>In <code>board.ts</code>, add at the end:<div class="code"><div class="code-head"><span class="code-label">game/src/board.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">// The colour of garbage blocks
+const GARBAGE_COLOR = '#5b5675';
+
+// Push every row up by one and add a grey "garbage" row with one random gap
+// at the bottom. Returns true if that pushed blocks off the top of the board.
+export function addGarbageRow(board: Board): boolean {
+  const top = board.shift()!;
+  const gap = Math.floor(Math.random() * COLS);
+  board.push(Array.from({ length: COLS }, (_, x) =&gt; (x === gap ? null : GARBAGE_COLOR)));
+  return top.some((cell) =&gt; cell !== null);
+}</code></pre></div></li>
+        <li>In <code>game.ts</code>, update the board import:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (top)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">import { addGarbageRow, clearLines, collides, createBoard, merge, type Board } from './board.ts';</code></pre></div></li>
+        <li>Add a constant below <code>LINE_POINTS</code>, and a field below <code>dropCounter</code>:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">const GARBAGE_EVERY_MS = 10000; // a new garbage row every 10 seconds
+
+  private garbageCounter = 0; // milliseconds since the last garbage row</code></pre></div></li>
+        <li>Replace <code>update()</code>, and add <code>riseGarbage()</code> below it:<div class="code"><div class="code-head"><span class="code-label">game/src/game.ts (inside class Game)</span><button class="copy" type="button">Copy</button></div><pre><code class="lang-ts">  // Called every frame with the number of milliseconds since the last frame
+  update(deltaMs: number): void {
+    if (this.over || this.paused) return;
+
+    // Every few seconds the floor rises
+    this.garbageCounter += deltaMs;
+    if (this.garbageCounter &gt;= GARBAGE_EVERY_MS) {
+      this.garbageCounter = 0;
+      this.riseGarbage();
+      if (this.over) return;
+    }
+
+    this.dropCounter += deltaMs;
+    if (this.dropCounter &gt;= this.dropInterval) {
+      this.dropCounter = 0;
+      this.step();
+    }
+  }
+
+  private riseGarbage(): void {
+    if (addGarbageRow(this.board)) {
+      this.over = true; // the stack was pushed out of the top
+      return;
+    }
+    // Everything moved up a row: lift the falling piece too if it now overlaps
+    if (collides(this.board, this.piece)) {
+      this.piece = { ...this.piece, y: this.piece.y - 1 };
+    }
+  }</code></pre></div></li>
+      </ol><p class="note">More twists to try the same way: a bomb piece that clears a 3&times;3 area when it lands, a zen mode with no game over, or two <code>Game</code> objects side by side for two players.</p></div></details>
+  <p class="check-it"><b>✅ Check it works:</b> Wait ten seconds: a grey row pushes up from the bottom. Fill its gap to clear it. If the stack gets pushed out of the top, the game is over.</p>
 </article>
   
   
