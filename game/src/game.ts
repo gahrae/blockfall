@@ -1,17 +1,25 @@
 import { clearLines, collides, createBoard, merge, type Board } from './board.ts';
-import { createPiece, randomType, rotateMatrix, type Piece } from './pieces.ts';
+import { createBag, createPiece, rotateMatrix, type Piece, type PieceType } from './pieces.ts';
 
 // Points for clearing 1, 2, 3 or 4 lines at once (multiplied by the level)
 const LINE_POINTS = [0, 100, 300, 500, 800];
 
 export class Game {
   board: Board = createBoard();
-  piece: Piece = createPiece(randomType());
+  piece: Piece;
+  next: PieceType;
   score = 0;
   lines = 0;
   level = 1;
   over = false;
+  paused = false;
   private dropCounter = 0; // milliseconds since the last drop
+  private bag: PieceType[] = [];
+
+  constructor() {
+    this.piece = createPiece(this.takeFromBag());
+    this.next = this.takeFromBag();
+  }
 
   // Milliseconds between automatic drops. Gets faster every level.
   get dropInterval(): number {
@@ -46,9 +54,30 @@ export class Game {
     this.dropCounter = 0; // restart the gravity timer so we don't double-drop
   }
 
+  hardDrop(): void {
+    const ghost = this.getGhost();
+    this.score += (ghost.y - this.piece.y) * 2; // 2 points per row hard-dropped
+    this.piece = ghost;
+    this.lock();
+    this.dropCounter = 0;
+  }
+
+  // Where the piece would land if it dropped straight down right now
+  getGhost(): Piece {
+    let ghost = this.piece;
+    while (!collides(this.board, { ...ghost, y: ghost.y + 1 })) {
+      ghost = { ...ghost, y: ghost.y + 1 };
+    }
+    return ghost;
+  }
+
+  togglePause(): void {
+    if (!this.over) this.paused = !this.paused;
+  }
+
   // Called every frame with the number of milliseconds since the last frame
   update(deltaMs: number): void {
-    if (this.over) return;
+    if (this.over || this.paused) return;
 
     this.dropCounter += deltaMs;
     if (this.dropCounter >= this.dropInterval) {
@@ -79,8 +108,14 @@ export class Game {
     this.level = Math.floor(this.lines / 10) + 1; // level up every 10 lines
   }
 
+  private takeFromBag(): PieceType {
+    if (this.bag.length === 0) this.bag = createBag();
+    return this.bag.pop()!;
+  }
+
   private spawn(): void {
-    this.piece = createPiece(randomType());
+    this.piece = createPiece(this.next);
+    this.next = this.takeFromBag();
     // No room for the new piece? The stack has reached the top.
     if (collides(this.board, this.piece)) {
       this.over = true;

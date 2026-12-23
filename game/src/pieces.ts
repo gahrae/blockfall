@@ -63,9 +63,16 @@ export const COLORS: Record<PieceType, string> = {
 
 export const PIECE_TYPES = Object.keys(SHAPES) as PieceType[];
 
-export function randomType(): PieceType {
-  const index = Math.floor(Math.random() * PIECE_TYPES.length);
-  return PIECE_TYPES[index];
+// A shuffled "bag" holding each of the seven pieces exactly once.
+// Dealing pieces from bags means you never wait too long for any piece.
+export function createBag(): PieceType[] {
+  const bag = [...PIECE_TYPES];
+  // Fisher-Yates shuffle
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [bag[i], bag[j]] = [bag[j], bag[i]];
+  }
+  return bag;
 }
 
 export function createPiece(type: PieceType): Piece {

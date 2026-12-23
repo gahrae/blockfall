@@ -1,7 +1,7 @@
 import { BLOCK_SIZE, COLS, ROWS } from './constants.ts';
 import type { Board } from './board.ts';
 import type { Game } from './game.ts';
-import { COLORS, type Piece } from './pieces.ts';
+import { COLORS, SHAPES, type Piece, type PieceType } from './pieces.ts';
 
 const BOARD_BG = '#0a0816';
 const GRID_LINE = 'rgba(255, 255, 255, 0.05)';
@@ -71,6 +71,59 @@ export function drawPiece(ctx: CanvasRenderingContext2D, piece: Piece): void {
   });
 }
 
+// Draw the landing preview as an outline
+export function drawGhost(ctx: CanvasRenderingContext2D, piece: Piece): void {
+  ctx.strokeStyle = COLORS[piece.type];
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 2;
+  piece.shape.forEach((row, r) => {
+    row.forEach((value, c) => {
+      if (value) {
+        const px = (piece.x + c) * BLOCK_SIZE;
+        const py = (piece.y + r) * BLOCK_SIZE;
+        ctx.strokeRect(px + 3, py + 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6);
+      }
+    });
+  });
+  ctx.globalAlpha = 1;
+}
+
+// Draw a single piece centred in a small canvas (used for "Next")
+export function drawPreview(ctx: CanvasRenderingContext2D, type: PieceType | null): void {
+  const { width, height } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+  if (type === null) return;
+
+  const shape = SHAPES[type];
+  const size = 24;
+
+  // Find the rows and columns that actually contain blocks
+  const rows: number[] = [];
+  const cols: number[] = [];
+  shape.forEach((row, r) => {
+    row.forEach((value, c) => {
+      if (value) {
+        rows.push(r);
+        cols.push(c);
+      }
+    });
+  });
+  const minR = Math.min(...rows);
+  const minC = Math.min(...cols);
+  const pieceWidth = (Math.max(...cols) - minC + 1) * size;
+  const pieceHeight = (Math.max(...rows) - minR + 1) * size;
+
+  // Offsets that centre the piece in the canvas
+  const offsetX = (width - pieceWidth) / 2;
+  const offsetY = (height - pieceHeight) / 2;
+
+  for (let i = 0; i < rows.length; i++) {
+    const px = offsetX + (cols[i] - minC) * size;
+    const py = offsetY + (rows[i] - minR) * size;
+    drawCell(ctx, px, py, size, COLORS[type]);
+  }
+}
+
 // Darken the board and show a message on top of it
 export function drawOverlay(
   ctx: CanvasRenderingContext2D,
@@ -94,9 +147,12 @@ export function drawOverlay(
 // Draw one complete frame of the game
 export function draw(ctx: CanvasRenderingContext2D, game: Game): void {
   drawBoard(ctx, game.board);
+  drawGhost(ctx, game.getGhost());
   drawPiece(ctx, game.piece);
 
   if (game.over) {
     drawOverlay(ctx, 'GAME OVER', 'Press Enter to play again');
+  } else if (game.paused) {
+    drawOverlay(ctx, 'PAUSED', 'Press P to resume');
   }
 }
