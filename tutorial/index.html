@@ -129,6 +129,19 @@ pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 0.82rem; line-
   nav.side { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
   main.content { padding: 24px 16px 80px; }
 }
+
+.task-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.tbtn { background: var(--bg2); color: var(--muted); border: 1px solid var(--border); border-radius: 6px; font-size: 0.74rem; padding: 2px 8px; height: 24px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.tbtn:hover:not(:disabled) { color: var(--text); border-color: var(--accent2); }
+.tbtn:disabled { opacity: .35; cursor: default; }
+.task-title h3 { cursor: pointer; }
+.task-title h3:hover { color: #fff; }
+.task.collapsed { padding-bottom: 12px; }
+.task.collapsed > details, .task.collapsed > .check-it, .task.collapsed > .rot-demo { display: none; }
+.task.collapsed .goal { margin-bottom: 0; }
+.task .chev { display: inline-block; transition: transform .15s; }
+.task.collapsed .chev { transform: rotate(-90deg); }
+@media (max-width: 600px) { .task-head { flex-wrap: wrap; } .tbtn .lbl { display: none; } }
 </style>
 </head>
 <body>
@@ -4485,6 +4498,76 @@ describe('clearLines', () =&gt; {
     document.getElementById('rot-ccw').addEventListener('click', function () { matrix = rotate(matrix, -1); turns--; render(); });
     render();
   }
+})();
+</script>
+<script>
+(function () {
+  var KEY = 'blockfall-tutorial-collapsed-v1';
+  var collapsed = {};
+  try { collapsed = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { collapsed = {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(collapsed)); } catch (e) {} }
+
+  var tasks = Array.prototype.slice.call(document.querySelectorAll('.task'));
+  var api = [];
+
+  tasks.forEach(function (task) {
+    var head = task.querySelector('.task-head');
+    var done = head.querySelector('.done-toggle');
+    var details = Array.prototype.slice.call(task.querySelectorAll(':scope > details'));
+
+    var actions = document.createElement('div');
+    actions.className = 'task-actions';
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button'; closeBtn.className = 'tbtn';
+    closeBtn.title = 'Close the open hint / code sections in this task';
+    closeBtn.innerHTML = '⊟ <span class="lbl">Close sections</span>';
+
+    var foldBtn = document.createElement('button');
+    foldBtn.type = 'button'; foldBtn.className = 'tbtn';
+    foldBtn.innerHTML = '<span class="chev">▾</span> <span class="lbl"></span>';
+
+    actions.appendChild(closeBtn);
+    actions.appendChild(foldBtn);
+    actions.appendChild(done);
+    head.appendChild(actions);
+
+    function syncClose() { closeBtn.disabled = !details.some(function (d) { return d.open; }); }
+    function setCollapsed(on) {
+      task.classList.toggle('collapsed', on);
+      foldBtn.querySelector('.lbl').textContent = on ? 'Expand' : 'Collapse';
+      foldBtn.title = on ? 'Show the hint, code and check for this task' : 'Show only the goal for this task';
+      if (on) collapsed[task.id] = true; else delete collapsed[task.id];
+    }
+    function closeAll() { details.forEach(function (d) { d.open = false; }); syncClose(); }
+
+    details.forEach(function (d) { d.addEventListener('toggle', syncClose); });
+    closeBtn.addEventListener('click', closeAll);
+    foldBtn.addEventListener('click', function () { setCollapsed(!task.classList.contains('collapsed')); save(); });
+    task.querySelector('.task-title h3').addEventListener('click', function () { setCollapsed(!task.classList.contains('collapsed')); save(); });
+
+    setCollapsed(!!collapsed[task.id]);
+    syncClose();
+    api.push({ closeAll: closeAll, setCollapsed: setCollapsed });
+  });
+
+  // Sidebar: global controls
+  var side = document.querySelector('.side-actions');
+  function addSideBtn(label, fn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = label;
+    b.addEventListener('click', fn);
+    side.insertBefore(b, document.getElementById('reset'));
+  }
+  addSideBtn('⊟ Close all open sections', function () { api.forEach(function (t) { t.closeAll(); }); });
+  addSideBtn('▸ Goals only (collapse all)', function () { api.forEach(function (t) { t.setCollapsed(true); }); save(); });
+  addSideBtn('▾ Expand all tasks', function () { api.forEach(function (t) { t.setCollapsed(false); }); save(); });
+
+  // "Jump to my next task" should make sure that task is expanded
+  document.getElementById('next-task').addEventListener('click', function () {
+    var box = Array.prototype.slice.call(document.querySelectorAll('input[data-task]')).filter(function (b) { return !b.checked; })[0];
+    if (box) { var i = tasks.indexOf(box.closest('.task')); if (i >= 0) { api[i].setCollapsed(false); save(); } }
+  });
 })();
 </script>
 </body>

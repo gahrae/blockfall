@@ -1,5 +1,7 @@
 import { BLOCK_SIZE, COLS, ROWS } from './constants.ts';
 import type { Board } from './board.ts';
+import type { Game } from './game.ts';
+import { COLORS, type Piece } from './pieces.ts';
 
 const BOARD_BG = '#0a0816';
 const GRID_LINE = 'rgba(255, 255, 255, 0.05)';
@@ -54,4 +56,23 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board): void {
       }
     }
   }
+}
+
+export function drawPiece(ctx: CanvasRenderingContext2D, piece: Piece): void {
+  const color = COLORS[piece.type];
+  piece.shape.forEach((row, r) => {
+    row.forEach((value, c) => {
+      if (value) {
+        const px = (piece.x + c) * BLOCK_SIZE;
+        const py = (piece.y + r) * BLOCK_SIZE;
+        drawCell(ctx, px, py, BLOCK_SIZE, color);
+      }
+    });
+  });
+}
+
+// Draw one complete frame of the game
+export function draw(ctx: CanvasRenderingContext2D, game: Game): void {
+  drawBoard(ctx, game.board);
+  drawPiece(ctx, game.piece);
 }
