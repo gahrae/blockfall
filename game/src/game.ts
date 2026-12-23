@@ -1,5 +1,5 @@
 import { clearLines, collides, createBoard, merge, type Board } from './board.ts';
-import { createPiece, randomType, type Piece } from './pieces.ts';
+import { createPiece, randomType, rotateMatrix, type Piece } from './pieces.ts';
 
 export class Game {
   board: Board = createBoard();
@@ -14,6 +14,21 @@ export class Game {
     if (collides(this.board, moved)) return false;
     this.piece = moved;
     return true;
+  }
+
+  rotate(direction: 1 | -1): void {
+    const shape = rotateMatrix(this.piece.shape, direction);
+
+    // "Wall kicks": if the rotated piece doesn't fit where it is,
+    // try nudging it sideways before giving up.
+    const kicks = [0, -1, 1, -2, 2];
+    for (const dx of kicks) {
+      const candidate = { ...this.piece, shape, x: this.piece.x + dx };
+      if (!collides(this.board, candidate)) {
+        this.piece = candidate;
+        return;
+      }
+    }
   }
 
   softDrop(): void {

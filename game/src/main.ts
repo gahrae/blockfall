@@ -23,6 +23,13 @@ document.addEventListener('keydown', (event) => {
     case 'ArrowDown':
       game.softDrop();
       break;
+    case 'ArrowUp':
+    case 'KeyX':
+      game.rotate(1);
+      break;
+    case 'KeyZ':
+      game.rotate(-1);
+      break;
     default:
       return; // not one of our keys, so let the browser handle it
   }

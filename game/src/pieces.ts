@@ -78,3 +78,14 @@ export function createPiece(type: PieceType): Piece {
     y: 0,
   };
 }
+
+// Return a rotated copy of a square matrix.
+// direction 1 = clockwise, -1 = counter-clockwise
+export function rotateMatrix(matrix: Matrix, direction: 1 | -1): Matrix {
+  const n = matrix.length;
+  return matrix.map((_row, r) =>
+    matrix.map((_cell, c) =>
+      direction === 1 ? matrix[n - 1 - c][r] : matrix[c][n - 1 - r],
+    ),
+  );
+}
