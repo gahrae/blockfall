@@ -1,12 +1,22 @@
 import { clearLines, collides, createBoard, merge, type Board } from './board.ts';
 import { createPiece, randomType, rotateMatrix, type Piece } from './pieces.ts';
 
+// Points for clearing 1, 2, 3 or 4 lines at once (multiplied by the level)
+const LINE_POINTS = [0, 100, 300, 500, 800];
+
 export class Game {
   board: Board = createBoard();
   piece: Piece = createPiece(randomType());
+  score = 0;
+  lines = 0;
+  level = 1;
   over = false;
-  dropInterval = 1000; // milliseconds between automatic drops
   private dropCounter = 0; // milliseconds since the last drop
+
+  // Milliseconds between automatic drops. Gets faster every level.
+  get dropInterval(): number {
+    return Math.max(50, 1000 * Math.pow(0.85, this.level - 1));
+  }
 
   // Try to move the piece. Returns true if it moved, false if it was blocked.
   move(dx: number, dy: number): boolean {
@@ -32,7 +42,7 @@ export class Game {
   }
 
   softDrop(): void {
-    this.step();
+    if (this.step()) this.score += 1; // 1 point per row soft-dropped
     this.dropCounter = 0; // restart the gravity timer so we don't double-drop
   }
 
@@ -57,8 +67,16 @@ export class Game {
 
   private lock(): void {
     merge(this.board, this.piece);
-    clearLines(this.board);
+    const cleared = clearLines(this.board);
+    this.addLines(cleared);
     this.spawn();
+  }
+
+  private addLines(cleared: number): void {
+    if (cleared === 0) return;
+    this.score += LINE_POINTS[cleared] * this.level;
+    this.lines += cleared;
+    this.level = Math.floor(this.lines / 10) + 1; // level up every 10 lines
   }
 
   private spawn(): void {

@@ -7,6 +7,16 @@ const ctx = canvas.getContext('2d')!;
 
 let game = new Game();
 
+const scoreEl = document.querySelector<HTMLElement>('#score')!;
+const linesEl = document.querySelector<HTMLElement>('#lines')!;
+const levelEl = document.querySelector<HTMLElement>('#level')!;
+
+function updateStats(): void {
+  scoreEl.textContent = game.score.toLocaleString();
+  linesEl.textContent = String(game.lines);
+  levelEl.textContent = String(game.level);
+}
+
 document.addEventListener('keydown', (event) => {
   if (game.over) {
     if (event.code === 'Enter') game = new Game(); // start a fresh game
@@ -44,6 +54,7 @@ function loop(time: number): void {
 
   game.update(deltaMs);
   draw(ctx, game);
+  updateStats();
 
   requestAnimationFrame(loop);
 }
